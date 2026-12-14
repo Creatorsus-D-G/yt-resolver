@@ -5,13 +5,13 @@ const CFG = {
   REQ_TIMEOUT: 6000,
   LIST_TIMEOUT: 6000,
   DL_TIMEOUT: 15000,
-  CACHE_TTL: 6 * 60 * 60 * 1000, // listas: 6 h
-  RESULT_TTL: 10 * 60 * 1000,    // resultados: 10 min
+  PROXY_TIMEOUT: 9000,
+  CACHE_TTL: 6 * 60 * 60 * 1000,
+  RESULT_TTL: 10 * 60 * 1000,
   MAX_ATTEMPTS: 8,
-  WAVE_SIZE: 3                   // instancias en paralelo por tanda
+  WAVE_SIZE: 3
 };
 
-// Reservas verificadas. La lista dinámica es la fuente principal.
 const FALLBACK = {
   piped: [
     'https://pipedapi.kavin.rocks',
@@ -25,13 +25,28 @@ const FALLBACK = {
     'https://api.piped.yt',
     'https://pipedapi.owo.si'
   ],
-  invidious: ['https://yt.chocolatemoo53.com'] // api:true + cors:true verificado
+  invidious: ['https://yt.chocolatemoo53.com']
 };
 
 const CORS_PROXIES = [
   u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
   u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
   u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u)
+];
+
+const RE_ID = [
+  /"externalId":"(UC[A-Za-z0-9_-]{22})"/,
+  /rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})"/,
+  /"channelId":"(UC[A-Za-z0-9_-]{22})"/
+];
+const RE_VIDEOS = [
+  /"videoCountText":"([^"]+)"/,
+  /"videoCountText":\{"runs":\[\{"text":"([^"]+)"/,
+  /"videosCountText":\{"runs":\[\{"text":"([^"]+)"/
+];
+const RE_DESC = [
+  /"description":"((?:[^"\\]|\\.)*)"/,
+  /property="og:description" content="([^"]*)"/
 ];
 
 /* ================= DOM ================= */
@@ -50,7 +65,9 @@ let currentAvatar = null;
 let currentBanner = null;
 let busy = false;
 let listsInflight = null;
-const resultCache = new Map(); // key -> { ts, data, used }
+let extraShownId = null;
+let vidCountCtrl = null;
+const resultCache = new Map();
 
 btnConvertir.addEventListener('click', resolverCanal);
 inputHandle.addEventListener('keydown', e => { if (e.key === 'Enter' && !busy) resolverCanal(); });
@@ -66,7 +83,6 @@ function syncMedia() {
 function fetchT(url, ms, opts = {}) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
-  // Permite abortar desde fuera (racing: cancelar a los perdedores)
   if (opts.signal) {
     if (opts.signal.aborted) ctrl.abort();
     else opts.signal.addEventListener('abort', () => ctrl.abort(), { once: true });
@@ -78,13 +94,19 @@ function fetchT(url, ms, opts = {}) {
 async function fetchJSON(url, ms, sig) {
   const r = await fetchT(url, ms, { headers: { 'Accept': 'application/json' }, signal: sig });
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json(); // si devuelve HTML, lanza y se captura arriba
+  return r.json();
 }
 
 function escapeHTML(s) {
   return String(s).replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
+}
+
+function unesc(s) {
+  return s ? String(s)
+    .replace(/\\u0026/g, '&').replace(/&amp;/g, '&')
+    .replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\//g, '/') : '';
 }
 
 function sanitizeFilename(s) {
@@ -111,7 +133,6 @@ function bestThumb(arr) {
   return best.url || null;
 }
 
-// Sube la calidad: avatar original (=s0) y banner a 2560px
 function upgrade(u, kind) {
   if (!u) return null;
   return kind === 'avatar' ? u.replace(/=s\d+/, '=s0') : u.replace(/=w\d+/, '=w2560');
@@ -133,6 +154,15 @@ function fmtSubs(n) {
   return ' • ' + new Intl.NumberFormat('es').format(n) + ' suscriptores';
 }
 
+function matchFirst(s, res) {
+  for (const re of res) { const m = s.match(re); if (m) return m; }
+  return null;
+}
+
+function cleanVideoCount(s) {
+  return s ? s.replace(/\s*videos?$/i, '').trim() : null;
+}
+
 /* ================= PARSER ================= */
 function parseInput(raw) {
   const s = (raw || '').trim();
@@ -147,7 +177,7 @@ function parseInput(raw) {
   return null;
 }
 
-/* ================= INSTANCIAS (dinámico + cache) ================= */
+/* ================= INSTANCIAS ================= */
 async function fetchInvidiousList() {
   const data = await fetchJSON('https://api.invidious.io/instances.json', CFG.LIST_TIMEOUT);
   if (!Array.isArray(data)) return [];
@@ -177,7 +207,7 @@ function loadInstances() {
       return Promise.resolve(c);
     }
   } catch {}
-  if (listsInflight) return listsInflight; // evita_fetch doble si se llama 2 veces
+  if (listsInflight) return listsInflight;
   listsInflight = Promise.all([
     fetchPipedList().catch(() => []),
     fetchInvidiousList().catch(() => [])
@@ -237,7 +267,9 @@ async function resolvePiped(base, q, sig) {
     name: ch.name || 'Canal',
     avatar: upgrade(ch.avatarUrl, 'avatar'),
     banner: upgrade(ch.bannerUrl, 'banner'),
-    subs: typeof ch.subscriberCount === 'number' ? ch.subscriberCount : null
+    subs: typeof ch.subscriberCount === 'number' ? ch.subscriberCount : null,
+    description: ch.description || '',
+    videos: typeof ch.videoCount === 'number' ? ch.videoCount : null
   };
 }
 
@@ -247,7 +279,6 @@ async function resolveInvidious(base, q, sig) {
     ch = await fetchJSON(`${base}/api/v1/channels/${q.value}`, CFG.REQ_TIMEOUT, sig);
   } else {
     if (q.kind === 'handle') {
-      // Camino rápido: algunas versiones resuelven @handle directo
       try { ch = await fetchJSON(`${base}/api/v1/channels/${encodeURIComponent('@' + q.value)}`, CFG.REQ_TIMEOUT, sig); }
       catch { ch = null; }
     }
@@ -266,11 +297,12 @@ async function resolveInvidious(base, q, sig) {
     name: ch.author || 'Canal',
     avatar: upgrade(normalizeImg(bestThumb(ch.authorThumbnails), base), 'avatar'),
     banner: upgrade(normalizeImg(bestThumb(ch.authorBanners), base), 'banner'),
-    subs: typeof ch.subCount === 'number' ? ch.subCount : null
+    subs: typeof ch.subCount === 'number' ? ch.subCount : null,
+    description: ch.description || '',
+    videos: typeof ch.videoCount === 'number' ? ch.videoCount : null
   };
 }
 
-// Último recurso: YouTube directo vía proxy CORS
 async function resolveYouTube(q) {
   const path = q.kind === 'id' ? '/channel/' + q.value
     : q.kind === 'user' ? '/user/' + q.value
@@ -280,28 +312,46 @@ async function resolveYouTube(q) {
   let lastErr = 'sin respuesta';
   for (const proxy of CORS_PROXIES) {
     try {
-      const r = await fetchT(proxy(target), 9000);
+      const r = await fetchT(proxy(target), CFG.PROXY_TIMEOUT);
       if (!r.ok) { lastErr = 'HTTP ' + r.status; continue; }
       const html = await r.text();
       if (html.includes('consent.youtube.com')) { lastErr = 'página de consentimiento'; continue; }
-      const idm = html.match(/"externalId":"(UC[A-Za-z0-9_-]{22})"/) ||
-        html.match(/rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})"/) ||
-        html.match(/"channelId":"(UC[A-Za-z0-9_-]{22})"/);
+      const idm = matchFirst(html, RE_ID);
       if (!idm) { lastErr = 'ID no encontrado'; continue; }
-      const dec = s => s ? s.replace(/\\u0026/g, '&').replace(/&amp;/g, '&') : null;
       const avm = html.match(/"avatar":\{"thumbnails":\[\{"url":"([^"]+)"/) || html.match(/property="og:image" content="([^"]+)"/);
       const bnm = html.match(/"banner":\{"thumbnails":\[\{"url":"([^"]+)"/);
       const nmm = html.match(/property="og:title" content="([^"]+)"/);
+      const dscm = matchFirst(html, RE_DESC);
+      const vcm = matchFirst(html, RE_VIDEOS);
       return {
         id: idm[1],
-        name: nmm ? dec(nmm[1]) : 'Canal',
-        avatar: upgrade(dec(avm && avm[1]), 'avatar'),
-        banner: upgrade(dec(bnm && bnm[1]), 'banner'),
-        subs: null
+        name: nmm ? unesc(nmm[1]) : 'Canal',
+        avatar: upgrade(unesc(avm && avm[1]), 'avatar'),
+        banner: upgrade(unesc(bnm && bnm[1]), 'banner'),
+        subs: null,
+        description: dscm ? unesc(dscm[1]) : '',
+        videos: vcm ? cleanVideoCount(vcm[1]) : null
       };
     } catch (e) { lastErr = e.name === 'AbortError' ? 'Timeout' : e.message; }
   }
   throw new Error('YouTube directo: ' + lastErr);
+}
+
+// El conteo de vídeos no lo exponen las APIs: se extrae de /about
+async function fetchVideoCount(id, sig) {
+  const target = 'https://www.youtube.com/channel/' + id + '/about?hl=en';
+  for (const proxy of CORS_PROXIES) {
+    if (sig && sig.aborted) return null;
+    try {
+      const r = await fetchT(proxy(target), CFG.PROXY_TIMEOUT, { signal: sig });
+      if (!r.ok) continue;
+      const html = await r.text();
+      if (html.includes('consent.youtube.com')) continue;
+      const m = matchFirst(html, RE_VIDEOS);
+      if (m) return cleanVideoCount(m[1]);
+    } catch {}
+  }
+  return null;
 }
 
 /* ================= RACING POR TANDAS ================= */
@@ -314,10 +364,10 @@ function raceWave(wave, q, errors) {
       const run = a.backend === 'piped' ? resolvePiped : resolveInvidious;
       run(a.base, q, ctrl.signal).then(
         data => {
-          if (!won) { won = true; ctrl.abort(); resolve({ data, used: a }); } // aborta perdedores
+          if (!won) { won = true; ctrl.abort(); resolve({ data, used: a }); }
         },
         e => {
-          if (won) return; // abortados tras ganar: no son errores reales
+          if (won) return;
           errors.push(`${host(a.base)} (${a.backend}): ${e.name === 'AbortError' ? 'Timeout' : e.message}`);
           if (--pending === 0) reject(new Error('tanda agotada'));
         }
@@ -332,7 +382,6 @@ async function resolverCanal() {
   const q = parseInput(inputHandle.value);
   if (!q) { mostrarEstado('Entrada no válida. Usa @handle, un link de YouTube o un ID UC…', 'error'); return; }
 
-  // Caché de resultados (instantáneo si ya se buscó hace <10 min)
   const key = q.kind + ':' + q.value.toLowerCase();
   const hit = resultCache.get(key);
   if (hit && Date.now() - hit.ts < CFG.RESULT_TTL) {
@@ -343,6 +392,8 @@ async function resolverCanal() {
   busy = true;
   btnConvertir.disabled = true;
   mediaContainer.classList.add('oculto');
+  if (vidCountCtrl) vidCountCtrl.abort();
+  const ex = document.getElementById('extraInfo'); if (ex) ex.remove();
   mostrarEstado('Cargando instancias…', '');
   const errors = [];
 
@@ -351,7 +402,6 @@ async function resolverCanal() {
     const attempts = buildAttempts(lists);
     let data = null, used = null;
 
-    // Tandas de WAVE_SIZE en paralelo; lastGood va primero
     for (let i = 0; i < attempts.length; i += CFG.WAVE_SIZE) {
       const wave = attempts.slice(i, i + CFG.WAVE_SIZE);
       mostrarEstado(`Tanda ${Math.floor(i / CFG.WAVE_SIZE) + 1}: ${wave.map(a => escapeHTML(host(a.base))).join(', ')}…`, '');
@@ -359,7 +409,7 @@ async function resolverCanal() {
         const r = await raceWave(wave, q, errors);
         data = r.data; used = r.used;
         break;
-      } catch { /* siguiente tanda */ }
+      } catch {}
     }
 
     if (!data) {
@@ -421,6 +471,43 @@ function renderResult(data, used, fromCache) {
   } else { bannerCard.classList.add('oculto'); btnDownloadBanner.disabled = true; }
 
   if (currentAvatar || currentBanner) mediaContainer.classList.remove('oculto');
+
+  renderExtra(data);
+}
+
+function renderExtra(data) {
+  extraShownId = data.id;
+  let box = document.getElementById('extraInfo');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'extraInfo';
+    box.style.marginTop = '12px';
+    resultado.insertAdjacentElement('afterend', box);
+  }
+
+  const vids = data.videos == null ? 'buscando…'
+    : (typeof data.videos === 'number' ? new Intl.NumberFormat('es').format(data.videos) : data.videos);
+  const desc = (data.description || '').trim();
+
+  box.innerHTML =
+    `<div style="font-size:.9rem;margin-bottom:8px;">🎬 Vídeos: <strong id="vidCount">${escapeHTML(String(vids))}</strong></div>` +
+    (desc
+      ? `<details style="font-size:.85rem;"><summary style="cursor:pointer;color:var(--accent);">Descripción del canal</summary>` +
+        `<p style="white-space:pre-wrap;margin-top:8px;color:var(--text-secondary);max-height:220px;overflow:auto;">${escapeHTML(desc)}</p></details>`
+      : `<div style="font-size:.8rem;color:var(--text-secondary);">Este canal no tiene descripción.</div>`);
+
+  if (data.videos == null) {
+    if (vidCountCtrl) vidCountCtrl.abort();
+    vidCountCtrl = new AbortController();
+    fetchVideoCount(data.id, vidCountCtrl.signal).then(v => {
+      if (extraShownId !== data.id) return;
+      const el = document.getElementById('vidCount');
+      if (v != null) {
+        data.videos = v; // misma referencia que va al caché
+        if (el) el.textContent = v;
+      } else if (el) el.textContent = 'no disponible';
+    });
+  }
 }
 
 function renderError(errors) {
@@ -477,7 +564,7 @@ async function descargarImagen(url, baseName, btn) {
     const a = document.createElement('a');
     a.href = u; a.download = `${baseName}.${ext}`;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 15000); // no revocar inmediato: Android cancela la descarga
+    setTimeout(() => URL.revokeObjectURL(u), 15000); // revoke diferido: Android cancela la descarga si es inmediato
   } else {
     window.open(url, '_blank');
     alert('No se pudo descargar automáticamente. Se abrió la imagen: mantén pulsado para guardarla.');
@@ -489,5 +576,4 @@ btnDownloadAvatar.addEventListener('click', e => descargarImagen(currentAvatar, 
 btnDownloadBanner.addEventListener('click', e => descargarImagen(currentBanner, currentName + '_banner', e.currentTarget));
 
 /* ================= PRECARGA ================= */
-// Calienta la lista de instancias al abrir la página: el primer clic es más rápido
 loadInstances().catch(() => {});
