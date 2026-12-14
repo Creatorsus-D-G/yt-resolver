@@ -1,0 +1,140 @@
+:root {
+    --bg-color: #121212;
+    --card-bg: #1e1e1e;
+    --text-primary: #e0e0e0;
+    --text-secondary: #a0a0a0;
+    --accent: #bb86fc;
+    --error: #cf6679;
+    --success: #03dac6;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: system-ui, -apple-system, sans-serif;
+}
+
+body {
+    background-color: var(--bg-color);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 16px;
+}
+
+.container {
+    background: var(--card-bg);
+    padding: 24px;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 500px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    margin-top: 20px;
+}
+
+h1 {
+    color: var(--accent);
+    margin-bottom: 8px;
+    font-size: 1.5rem;
+}
+
+p {
+    color: var(--text-secondary);
+    margin-bottom: 20px;
+    font-size: 0.9rem;
+}
+
+.input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+input {
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #333;
+    background: #2a2a2a;
+    color: var(--text-primary);
+    font-size: 1rem;
+    outline: none;
+}
+
+input:focus {
+    border-color: var(--accent);
+}
+
+button {
+    padding: 12px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #121212;
+    font-weight: bold;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+button:active { opacity: 0.8; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.resultado {
+    margin-top: 20px;
+    padding: 12px;
+    border-radius: 8px;
+    word-break: break-all;
+    font-family: monospace;
+    font-size: 0.9rem;
+}
+
+.resultado.exito {
+    background: rgba(3, 218, 198, 0.1);
+    border: 1px solid var(--success);
+    color: var(--success);
+}
+
+.resultado.error {
+    background: rgba(207, 102, 121, 0.1);
+    border: 1px solid var(--error);
+    color: var(--error);
+}
+
+.media-container {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.media-card {
+    background: #2a2a2a;
+    padding: 12px;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.media-card h3 {
+    color: var(--accent);
+    margin-bottom: 10px;
+    font-size: 1rem;
+}
+
+.media-card img {
+    width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #121212;
+    margin-bottom: 10px;
+}
+
+.btn-download {
+    background: var(--success);
+    width: 100%;
+}
+
+.oculto { display: none; }
