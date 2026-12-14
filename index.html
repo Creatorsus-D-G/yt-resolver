@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YT Channel Resolver</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="container">
+        <h1>YT Channel Resolver</h1>
+        <p>Convierte un @handle o link a un enlace permanente por ID y descarga sus imágenes.</p>
+        
+        <div class="input-group">
+            <input type="text" id="inputHandle" placeholder="@handle o link de YouTube" autocomplete="off">
+            <button id="btnConvertir">Resolver</button>
+        </div>
+
+        <div id="resultado" class="resultado oculto"></div>
+
+        <div id="mediaContainer" class="media-container oculto">
+            <div class="media-card">
+                <h3>Avatar</h3>
+                <img id="avatarImg" alt="Avatar del canal">
+                <button id="btnDownloadAvatar" class="btn-download">Descargar Avatar</button>
+            </div>
+            <div class="media-card">
+                <h3>Banner</h3>
+                <img id="bannerImg" alt="Banner del canal">
+                <button id="btnDownloadBanner" class="btn-download">Descargar Banner</button>
+            </div>
+        </div>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
