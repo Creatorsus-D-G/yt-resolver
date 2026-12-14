@@ -7,6 +7,14 @@ const bannerImg = document.getElementById('bannerImg');
 const btnDownloadAvatar = document.getElementById('btnDownloadAvatar');
 const btnDownloadBanner = document.getElementById('btnDownloadBanner');
 
+// Múltiples instancias públicas de Piped (fallback automático)
+const INSTANCIAS = [
+    'https://pipedapi.kavin.rocks',
+    'https://pipedapi.adminforge.de',
+    'https://api.piped.projectsegfau.lt',
+    'https://pipedapi.in.projectsegfau.lt'
+];
+
 let currentChannelName = 'canal';
 
 btnConvertir.addEventListener('click', resolverCanal);
@@ -18,81 +26,111 @@ async function resolverCanal() {
     const rawInput = inputHandle.value.trim();
     if (!rawInput) return;
 
-    let handle = rawInput;
-    if (handle.includes('youtube.com/@')) {
-        handle = handle.split('@')[1].split('/')[0].split('?')[0];
-    } else if (handle.startsWith('@')) {
-        handle = handle.substring(1);
+    // 1. Limpiar input para obtener solo el handle o ID
+    let query = rawInput;
+    if (query.includes('youtube.com/@')) {
+        query = '@' + query.split('@')[1].split('/')[0].split('?')[0];
+    } else if (query.includes('youtube.com/channel/')) {
+        query = query.split('channel/')[1].split('/')[0].split('?')[0];
+    } else if (!query.startsWith('@') && !query.startsWith('UC')) {
+        query = '@' + query;
     }
 
     mostrarEstado('Buscando...', '');
     mediaContainer.classList.add('oculto');
     btnConvertir.disabled = true;
 
-    const ytUrl = `https://www.youtube.com/@${handle}`;
-    const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(ytUrl)}`;
+    // 2. Probar cada instancia hasta que una responda
+    let data = null;
+    let errorUltimo = '';
 
-    try {
-        const response = await fetch(proxyUrl);
-        if (!response.ok) throw new Error('Error de red o proxy caído.');
-        
-        const html = await response.text();
-
-        // 1. Extraer ID permanente
-        const idMatch = html.match(/"externalId":"(UC[a-zA-Z0-9_-]{22})"/) || 
-                        html.match(/"channelId":"(UC[a-zA-Z0-9_-]{22})"/);
-
-        if (!idMatch || !idMatch[1]) throw new Error('No se encontró el ID. Verifica el @handle.');
-
-        const linkPermanente = `https://www.youtube.com/channel/${idMatch[1]}`;
-        mostrarEstado(`¡Encontrado!<br><a href="${linkPermanente}" target="_blank" style="color:inherit;">${linkPermanente}</a>`, 'exito');
-
-        // 2. Extraer nombre del canal (del título de la página)
-        const titleMatch = html.match(/<title>([^<]+)<\/title>/);
-        if (titleMatch) {
-            currentChannelName = titleMatch[1].replace(' - YouTube', '').trim()
-                .replace(/[^a-zA-Z0-9_\-]/g, '_').substring(0, 30) || 'canal';
+    for (const instancia of INSTANCIAS) {
+        try {
+            const url = `${instancia}/channels/tabs?data=${encodeURIComponent(JSON.stringify({
+                url: `/channel/${query.replace('@','')}`
+            }))}`;
+            
+            // Piped permite resolver por handle directamente así:
+            const response = await fetch(`${instancia}/search?q=${encodeURIComponent(query)}&filter=channels`, {
+                headers: { 'Accept': 'application/json' }
+            });
+            
+            if (!response.ok) continue;
+            const searchData = await response.json();
+            
+            if (!searchData.items || searchData.items.length === 0) continue;
+            
+            // Tomar el primer resultado que coincida
+            const canal = searchData.items[0];
+            data = {
+                id: canal.url?.replace('/channel/', '') || canal.id,
+                name: canal.title || canal.name || 'Canal',
+                avatar: canal.avatar || canal.thumbnail,
+                banner: canal.banner || null,
+                description: canal.description || ''
+            };
+            
+            // Si no tenemos ID aún, lo resolvemos con el endpoint de canal
+            if (!data.id || !data.id.startsWith('UC')) {
+                const channelRes = await fetch(`${instancia}/channel/${data.id || query.replace('@','')}`);
+                if (channelRes.ok) {
+                    const channelData = await channelRes.json();
+                    data.id = channelData.id;
+                    data.avatar = channelData.avatarUrl || data.avatar;
+                    data.banner = channelData.bannerUrl || data.banner;
+                    data.name = channelData.name || data.name;
+                }
+            }
+            
+            if (data.id && data.id.startsWith('UC')) break;
+        } catch (e) {
+            errorUltimo = e.message;
+            continue;
         }
-
-        // 3. Extraer URLs de avatar y banner
-        const avatarMatch = html.match(/"avatar":\{"thumbnails":\[\{"url":"([^"]+)"/);
-        const bannerMatch = html.match(/"banner":\{"thumbnails":\[\{"url":"([^"]+)"/);
-
-        let hayAvatar = false, hayBanner = false;
-
-        if (avatarMatch && avatarMatch[1]) {
-            avatarImg.src = avatarMatch[1];
-            hayAvatar = true;
-        }
-
-        if (bannerMatch && bannerMatch[1]) {
-            bannerImg.src = bannerMatch[1];
-            hayBanner = true;
-        }
-
-        if (hayAvatar || hayBanner) {
-            mediaContainer.classList.remove('oculto');
-            btnDownloadAvatar.disabled = !hayAvatar;
-            btnDownloadBanner.disabled = !hayBanner;
-        } else {
-            mostrarEstado('Encontrado, pero el canal no tiene imágenes públicas.', 'exito');
-        }
-
-    } catch (error) {
-        mostrarEstado(`Error: ${error.message}`, 'error');
-    } finally {
-        btnConvertir.disabled = false;
     }
+
+    if (!data || !data.id || !data.id.startsWith('UC')) {
+        mostrarEstado(`No se pudo resolver el canal. ${errorUltimo || 'Prueba con otro @handle.'}`, 'error');
+        btnConvertir.disabled = false;
+        return;
+    }
+
+    // 3. Mostrar resultados
+    const linkPermanente = `https://www.youtube.com/channel/${data.id}`;
+    mostrarEstado(
+        `<strong>${data.name}</strong><br><a href="${linkPermanente}" target="_blank" style="color:inherit;">${linkPermanente}</a>`,
+        'exito'
+    );
+
+    currentChannelName = data.name.replace(/[^a-zA-Z0-9_\-]/g, '_').substring(0, 30) || 'canal';
+
+    let hayAvatar = false, hayBanner = false;
+
+    if (data.avatar) {
+        avatarImg.src = data.avatar;
+        hayAvatar = true;
+    }
+    if (data.banner) {
+        bannerImg.src = data.banner;
+        hayBanner = true;
+    }
+
+    if (hayAvatar || hayBanner) {
+        mediaContainer.classList.remove('oculto');
+        btnDownloadAvatar.disabled = !hayAvatar;
+        btnDownloadBanner.disabled = !hayBanner;
+    }
+
+    btnConvertir.disabled = false;
 }
 
-// Lógica de descarga usando Blob
+// Descarga directa (Piped sirve las imágenes sin problemas de CORS)
 btnDownloadAvatar.addEventListener('click', () => descargarImagen(avatarImg.src, `${currentChannelName}_avatar.jpg`));
 btnDownloadBanner.addEventListener('click', () => descargarImagen(bannerImg.src, `${currentChannelName}_banner.jpg`));
 
 async function descargarImagen(url, nombreArchivo) {
     try {
-        const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
-        const response = await fetch(proxyUrl);
+        const response = await fetch(url);
         const blob = await response.blob();
         const objectUrl = URL.createObjectURL(blob);
         
@@ -104,7 +142,7 @@ async function descargarImagen(url, nombreArchivo) {
         document.body.removeChild(link);
         URL.revokeObjectURL(objectUrl);
     } catch (e) {
-        alert('No se pudo descargar la imagen. Puedes hacer clic largo sobre ella para guardarla manualmente.');
+        alert('No se pudo descargar. Haz clic largo sobre la imagen para guardarla manualmente.');
     }
 }
 
