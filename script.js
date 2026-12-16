@@ -1,7 +1,7 @@
 'use strict';
 
 (function () {
-  const VER = 'share-v1';
+  const VER = 'utils-fix-v1';
   window.APP_VER = VER;
 
   const FILES = [
