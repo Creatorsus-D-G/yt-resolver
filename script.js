@@ -9,7 +9,8 @@
     'instances.js',
     'resolvers.js',
     'ui.js',
-    'main.js'
+    'main.js',
+    'wiki.js'
   ];
 
   const base = ((document.currentScript && document.currentScript.src) || '')
