@@ -78,7 +78,7 @@ function fmtSubs(n) {
 }
 
 function fmtViews(n) {
-  if (typeof n !== 'number' || n < 0) return '';
+  if (typeof n !== 'number' || n <= 0) return '';
   return ' • ' + new Intl.NumberFormat('es').format(n) + ' vistas';
 }
 
