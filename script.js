@@ -1,7 +1,7 @@
 'use strict';
 
 (function () {
-  const VER = 'big-fix';
+  const VER = 'big-fix_wiki';
   window.APP_VER = VER;
 
   const FILES = [
