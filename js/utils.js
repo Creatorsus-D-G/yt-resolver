@@ -69,6 +69,9 @@ function truncate(s, n) {
 }
 
 /* ---------- Formato de números ---------- */
+function posNum(n) {
+  return (typeof n === 'number' && isFinite(n) && n > 0) ? n : null;
+}
 function fmtSubs(n) {
   if (typeof n !== 'number' || n < 0) return '';
   return ' • ' + new Intl.NumberFormat('es').format(n) + ' suscriptores';
