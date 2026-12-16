@@ -55,3 +55,21 @@ const RE_DESC = [
   /property="og:description" content="([^"]*)"/
 ];
 const RE_BLOCK = /consent\.youtube|Before you continue|unusual traffic|captcha/i;
+
+const EXPORT_FIELDS = [
+  { key: 'nombre', label: 'Nombre', field: 'name' },
+  { key: 'id', label: 'ID', field: 'id' },
+  { key: 'link', label: 'Link', field: 'link' },
+  { key: 'descripcion', label: 'Descripción', field: 'description' },
+  { key: 'videos', label: 'Vídeos', field: 'videos' },
+  { key: 'visitas', label: 'Visitas', field: 'totalViews' }
+];
+
+const IMG_FORMATS = [
+  { key: 'png', label: 'PNG', mime: 'image/png', ext: 'png' },
+  { key: 'jpg', label: 'JPG', mime: 'image/jpeg', ext: 'jpg' },
+  { key: 'webp', label: 'WebP', mime: 'image/webp', ext: 'webp' }
+];
+
+const AVATAR_SIZES = [['0', 'Original'], ['1024', '1024 px'], ['512', '512 px'], ['256', '256 px'], ['176', '176 px'], ['88', '88 px']];
+const BANNER_SIZES = [['2560', '2560 px'], ['1707', '1707 px'], ['1060', '1060 px'], ['640', '640 px']];
