@@ -1,7 +1,8 @@
 'use strict';
 
 (function () {
-  const VER = '1';
+  const VER = 'wiki-v1.5';
+  window.APP_VER = VER;
 
   const FILES = [
     'config.js',
