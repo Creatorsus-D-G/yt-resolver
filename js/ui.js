@@ -111,7 +111,7 @@ function renderSingleResult(r) {
   const joinedText = data.joined ? ' • Desde ' + fmtDate(data.joined) : '';
 
   resultado.innerHTML =
-    `<strong>${escapeHTML(data.name)}</strong>${verifiedBadge}${autoBadge}${familyBadge}${fmtSubs(data.subs)}${fmtViews(data.totalViews)}${escapeHTML(joinedText)}<br>` +
+    `<span id="subsSpan">${fmtSubs(data.subs)}</span><span id="viewsSpan">${fmtViews(data.totalViews)}</span>` +
     `<span style="font-size:.75rem;color:var(--text-secondary)">vía ${escapeHTML(via)} • Sesión: ${totalSearches}</span><br>` +
     `<a href="${escapeHTML(link)}" target="_blank" rel="noopener" style="color:inherit;">${escapeHTML(link)}</a> ` +
     `<button id="btnCopiar" style="padding:4px 10px;font-size:.8rem;width:auto;">Copiar</button> ` +
