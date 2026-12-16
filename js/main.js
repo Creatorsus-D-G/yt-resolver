@@ -62,3 +62,10 @@ inputHandle.addEventListener('keydown', e => { if (e.key === 'Enter' && !busy) r
 loadHistory();
 renderHistory();
 loadInstances().catch(() => {});
+/* ---------- Deep link: ?q=@handle (o varios) auto-resuelve al abrir ---------- */
+const _q = new URLSearchParams(location.search).get('q');
+if (_q) {
+  inputHandle.value = _q;
+  resolverCanal();
+}
+renderFooter();
