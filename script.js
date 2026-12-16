@@ -1,7 +1,7 @@
 'use strict';
 
 (function () {
-  const VER = 'utils-fix-v1';
+  const VER = 'big-fix';
   window.APP_VER = VER;
 
   const FILES = [
