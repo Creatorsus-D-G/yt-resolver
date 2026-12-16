@@ -123,6 +123,7 @@ function renderSingleResult(r) {
   attachCopiarBtn(link);
   attachExportarBtn(data);
   attachRssBtn(rss, data.name);
+  attachWikiButton(data, r.raw);
 
   const avatarCard = avatarImg.closest('.media-card');
   const bannerCard = bannerImg.closest('.media-card');
