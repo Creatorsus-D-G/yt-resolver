@@ -578,6 +578,6 @@ function renderFooter() {
     a.textContent = txt; a.style.color = 'var(--accent)';
     return a;
   };
-  links.append(mk('https://amongtubers.miraheze.org', 'Wiki'), mk('https://github.com/leonelb2840-design', 'GitHub'));
+  links.append(mk('https://amongtubers.miraheze.org', 'Among Us Creators Wiki'), mk('https://github.com/leonelb2840-design', 'GitHub'), mk('https://creatorsus-d-g.github.io/', 'Creatorsus Labs'));
   f.appendChild(links);
 }
