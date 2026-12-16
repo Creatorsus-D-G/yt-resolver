@@ -136,3 +136,59 @@ function parseInput(raw) {
   if (/^@?[A-Za-z0-9._-]+$/.test(s)) return { kind: 'handle', value: s.replace(/^@/, '') };
   return null;
 }
+
+function downloadBlob(blob, filename) {
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 15000); // Android cancela si se revoca inmediato
+}
+
+function extFromType(t) {
+  return { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[t] || 'jpg';
+}
+
+// Reescribe el tamaño en la URL: el servidor redimensiona (menos datos)
+function withSize(u, kind, size) {
+  if (typeof u !== 'string' || !u) return u;
+  const re = kind === 'avatar' ? /=s\d+/ : /=w\d+/;
+  const param = (kind === 'avatar' ? '=s' : '=w') + size;
+  if (re.test(u)) return u.replace(re, param);
+  if (/yt3\.(googleusercontent|ggpht)\.com/.test(u)) return u + param;
+  return u;
+}
+
+// Conversión de formato garantizada por canvas (blob same-origin, sin taint)
+async function convertBlob(blob, mime, quality) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('decode'));
+      i.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (mime === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.drawImage(img, 0, 0);
+    return await new Promise(res => canvas.toBlob(res, mime, quality));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+    return ok;
+  }
+}
