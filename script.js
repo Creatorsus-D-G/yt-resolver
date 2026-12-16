@@ -1,7 +1,7 @@
 'use strict';
 
 (function () {
-  const VER = 'wiki-v1.5';
+  const VER = 'share-v1';
   window.APP_VER = VER;
 
   const FILES = [
