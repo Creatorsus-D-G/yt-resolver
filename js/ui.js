@@ -25,6 +25,29 @@ let extraShownId = null;
 let vidCountCtrl = null;
 let searchHistory = [];
 
+/* ---------- Preferencias persistentes ---------- */
+function loadExportPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem('ytr_export_prefs_v1'));
+    if (p && typeof p === 'object') return p;
+  } catch {}
+  return { nombre: true, id: true, link: true, descripcion: false, videos: true, visitas: true };
+}
+function saveExportPrefs(p) {
+  try { localStorage.setItem('ytr_export_prefs_v1', JSON.stringify(p)); } catch {}
+}
+
+function loadImgPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem('ytr_img_prefs_v1'));
+    if (p && p.avatar && p.banner) return p;
+  } catch {}
+  return { avatar: { fmt: 'png', size: '0' }, banner: { fmt: 'jpg', size: '2560' } };
+}
+function saveImgPrefs(p) {
+  try { localStorage.setItem('ytr_img_prefs_v1', JSON.stringify(p)); } catch {}
+}
+
 /* ---------- Historial ---------- */
 function loadHistory() {
   try {
@@ -42,7 +65,12 @@ function saveHistory() {
 
 function addToHistory(data) {
   searchHistory = [
-    { id: data.id, name: data.name, subs: data.subs, avatar: safeHttpUrl(data.avatar), ts: Date.now() },
+    {
+      id: data.id, name: data.name, subs: data.subs, avatar: safeHttpUrl(data.avatar), ts: Date.now(),
+      videos: data.videos ?? null, totalViews: data.totalViews ?? null,
+      verified: !!data.verified, joined: data.joined ?? null,
+      description: data.description || ''
+    },
     ...searchHistory.filter(h => h.id !== data.id)
   ].slice(0, CFG.HIST_SIZE);
   saveHistory();
@@ -132,6 +160,12 @@ function renderMultiResult(results, failed) {
     (failLines.length ? '<br><br><strong>Errores:</strong><br>' + failLines.join('<br>') : '');
   resultado.className = 'resultado exito';
   resultado.classList.remove('oculto');
+
+  const eb = document.createElement('button');
+  eb.textContent = 'Exportar lote';
+  eb.style.cssText = 'margin-top:8px;padding:4px 10px;font-size:.8rem;width:auto;';
+  eb.addEventListener('click', () => openExportPanel(results.map(r => r.data)));
+  resultado.appendChild(eb);
 }
 
 function renderExtra(data, used) {
@@ -220,6 +254,21 @@ function renderHistory() {
     hist.appendChild(b);
   }
 
+  const exp = document.createElement('button');
+  exp.textContent = '💾 historial.json';
+  exp.title = 'Descargar todo el historial como JSON';
+  exp.style.cssText = 'padding:3px 8px;font-size:.7rem;margin:2px;width:auto;background:transparent;color:var(--success);border:1px solid var(--success);border-radius:999px;';
+  exp.addEventListener('click', () => {
+    const payload = {
+      app: 'YT Channel Resolver',
+      exported: new Date().toISOString(),
+      count: searchHistory.length,
+      entries: searchHistory
+    };
+    downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'historial.json');
+  });
+  hist.appendChild(exp);
+
   const clr = document.createElement('button');
   clr.textContent = '✕ limpiar';
   clr.style.cssText = 'padding:3px 8px;font-size:.7rem;margin:2px;width:auto;background:transparent;color:var(--text-secondary);border:1px solid #333;border-radius:999px;';
@@ -227,19 +276,109 @@ function renderHistory() {
   hist.appendChild(clr);
 }
 
+/* ---------- Panel de exportación con checks ---------- */
+function closeExportPanel() {
+  const p = $('exportPanel');
+  if (p) p.remove();
+}
+
+function collectExport(items) {
+  const prefs = loadExportPrefs();
+  const fields = EXPORT_FIELDS.filter(f => prefs[f.key]);
+  return items.map(d => {
+    const o = {};
+    for (const f of fields) {
+      const v = f.key === 'link' ? 'https://www.youtube.com/channel/' + d.id : d[f.field];
+      if (v == null || v === '') continue;
+      o[f.key] = v;
+    }
+    return o;
+  });
+}
+
+function exportAsText(items) {
+  const labels = {};
+  EXPORT_FIELDS.forEach(f => { labels[f.key] = f.label; });
+  return collectExport(items).map(o =>
+    Object.entries(o).map(([k, v]) => `${labels[k] || k}: ${v}`).join('\n')
+  ).join('\n\n');
+}
+
+function exportAsJSON(items) {
+  const objs = collectExport(items);
+  return JSON.stringify(objs.length === 1 ? objs[0] : objs, null, 2);
+}
+
+function openExportPanel(items) {
+  closeExportPanel();
+  const prefs = loadExportPrefs();
+
+  const panel = document.createElement('div');
+  panel.id = 'exportPanel';
+  panel.style.cssText = 'margin-top:10px;padding:10px;background:#2a2a2a;border:1px solid #444;border-radius:8px;font-size:.8rem;';
+
+  const title = document.createElement('div');
+  title.textContent = 'Exportar ' + (items.length > 1 ? items.length + ' canales' : 'canal') + ' — elige campos:';
+  title.style.cssText = 'color:var(--text-secondary);margin-bottom:8px;';
+  panel.appendChild(title);
+
+  const checks = document.createElement('div');
+  checks.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;';
+  for (const f of EXPORT_FIELDS) {
+    const lbl = document.createElement('label');
+    lbl.style.cssText = 'display:flex;align-items:center;gap:4px;cursor:pointer;';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = prefs[f.key] !== false;
+    cb.dataset.key = f.key;
+    cb.addEventListener('change', () => {
+      const p = loadExportPrefs();
+      checks.querySelectorAll('input[type=checkbox]').forEach(x => { p[x.dataset.key] = x.checked; });
+      saveExportPrefs(p);
+    });
+    lbl.appendChild(cb);
+    lbl.appendChild(document.createTextNode(f.label));
+    checks.appendChild(lbl);
+  }
+  panel.appendChild(checks);
+
+  const baseName = items.length === 1 ? sanitizeFilename(items[0].name) : 'canales';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+
+  function mkBtn(text, fn) {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.style.cssText = 'padding:4px 10px;font-size:.75rem;width:auto;';
+    b.addEventListener('click', fn);
+    row.appendChild(b);
+    return b;
+  }
+
+  mkBtn('Copiar', async e => {
+    const ok = await copyText(exportAsText(items));
+    e.currentTarget.textContent = ok ? '✓ Copiado' : '✗ Falló';
+    setTimeout(() => { e.currentTarget.textContent = 'Copiar'; }, 1500);
+  });
+  mkBtn('.txt', () => {
+    downloadBlob(new Blob([exportAsText(items)], { type: 'text/plain;charset=utf-8' }), baseName + '.txt');
+  });
+  mkBtn('.json', () => {
+    downloadBlob(new Blob([exportAsJSON(items)], { type: 'application/json' }), baseName + '.json');
+  });
+  mkBtn('✕', closeExportPanel);
+
+  panel.appendChild(row);
+  resultado.insertAdjacentElement('afterend', panel);
+}
+
 /* ---------- Botones de acción ---------- */
 function attachCopiarBtn(link) {
   const btn = $('btnCopiar');
   if (!btn) return;
   btn.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(link); }
-    catch {
-      const ta = document.createElement('textarea');
-      ta.value = link; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch {}
-      ta.remove();
-    }
-    btn.textContent = '✓ Copiado';
+    const ok = await copyText(link);
+    btn.textContent = ok ? '✓ Copiado' : '✗ Falló';
     setTimeout(() => { btn.textContent = 'Copiar'; }, 1500);
   });
 }
@@ -247,31 +386,7 @@ function attachCopiarBtn(link) {
 function attachExportarBtn(data) {
   const btn = $('btnExportar');
   if (!btn) return;
-  btn.addEventListener('click', async () => {
-    const txt = [
-      `Canal: ${data.name}`,
-      `ID: ${data.id}`,
-      `URL: https://www.youtube.com/channel/${data.id}`,
-      data.subs != null ? `Suscriptores: ${data.subs}` : '',
-      data.videos != null ? `Vídeos: ${data.videos}` : '',
-      data.totalViews != null ? `Vistas totales: ${data.totalViews}` : '',
-      data.joined ? `Unido: ${fmtDate(data.joined)}` : '',
-      data.verified ? 'Verificado: sí' : '',
-      data.autoGenerated ? 'Canal autogenerado (Topic)' : '',
-      data.familyFriendly === false ? 'No apto para familias' : '',
-      `RSS: https://www.youtube.com/feeds/videos.xml?channel_id=${data.id}`,
-      '',
-      'Descripción:',
-      data.description || '(sin descripción)'
-    ].filter(Boolean).join('\n');
-    try {
-      await navigator.clipboard.writeText(txt);
-      btn.textContent = '✓ Copiado';
-      setTimeout(() => { btn.textContent = 'Exportar'; }, 1500);
-    } catch {
-      alert('No se pudo copiar. Aquí está el texto:\n\n' + txt);
-    }
-  });
+  btn.addEventListener('click', () => openExportPanel([data]));
 }
 
 function attachRssBtn(rss, name) {
@@ -283,11 +398,11 @@ function attachRssBtn(rss, name) {
       try { await navigator.share(payload); return; }
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
-    try {
-      await navigator.clipboard.writeText(rss);
+    const ok = await copyText(rss);
+    if (ok) {
       btn.textContent = '✓ Copiado';
       setTimeout(() => { btn.textContent = 'RSS'; }, 1500);
-    } catch {
+    } else {
       alert('RSS:\n\n' + rss);
     }
   });
@@ -305,16 +420,69 @@ function renderError(errors) {
 }
 
 function mostrarEstado(msg, tipo) {
+  closeExportPanel();
   if (!msg) { resultado.innerHTML = ''; resultado.classList.add('oculto'); return; }
   resultado.innerHTML = msg;
   resultado.className = 'resultado' + (tipo ? ' ' + tipo : '');
   resultado.classList.remove('oculto');
 }
 
+/* ---------- Controles de imagen (formato + resolución) ---------- */
+function addImgControls(card, kind, btn) {
+  if (!card || card.querySelector('.img-controls')) return;
+  const prefs = loadImgPrefs();
+  const sizes = kind === 'avatar' ? AVATAR_SIZES : BANNER_SIZES;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'img-controls';
+  wrap.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
+
+  const selStyle = 'flex:1;padding:6px;font-size:.75rem;background:#1e1e1e;color:var(--text-primary);border:1px solid #444;border-radius:6px;';
+
+  const fmt = document.createElement('select');
+  fmt.style.cssText = selStyle;
+  fmt.title = 'Formato de imagen';
+  for (const f of IMG_FORMATS) {
+    const o = document.createElement('option');
+    o.value = f.key; o.textContent = f.label;
+    fmt.appendChild(o);
+  }
+  fmt.value = prefs[kind].fmt;
+
+  const size = document.createElement('select');
+  size.style.cssText = selStyle;
+  size.title = 'Resolución';
+  for (const [val, label] of sizes) {
+    const o = document.createElement('option');
+    o.value = val; o.textContent = label;
+    size.appendChild(o);
+  }
+  size.value = prefs[kind].size;
+
+  const persist = () => {
+    const p = loadImgPrefs();
+    p[kind] = { fmt: fmt.value, size: size.value };
+    saveImgPrefs(p);
+  };
+  fmt.addEventListener('change', persist);
+  size.addEventListener('change', persist);
+
+  wrap.appendChild(fmt);
+  wrap.appendChild(size);
+  card.insertBefore(wrap, btn);
+}
+
+addImgControls(avatarImg.closest('.media-card'), 'avatar', btnDownloadAvatar);
+addImgControls(bannerImg.closest('.media-card'), 'banner', btnDownloadBanner);
+
 /* ---------- Descargas ---------- */
-async function descargarImagen(url, baseName, btn) {
+async function descargarImagen(url, baseName, btn, kind) {
   url = safeHttpUrl(url);
   if (!url) return;
+  const prefs = loadImgPrefs()[kind];
+  const fmt = IMG_FORMATS.find(f => f.key === prefs.fmt) || IMG_FORMATS[0];
+  url = withSize(url, kind, prefs.size);
+
   const old = btn.textContent;
   btn.disabled = true; btn.textContent = 'Descargando…';
 
@@ -334,12 +502,17 @@ async function descargarImagen(url, baseName, btn) {
   }
 
   if (blob) {
-    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[blob.type] || 'jpg';
-    const u = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = u; a.download = `${baseName}.${ext}`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 15000); // revoke diferido: Android cancela la descarga si es inmediato
+    btn.textContent = 'Convirtiendo…';
+    let outBlob = blob;
+    let ext = extFromType(blob.type);
+    if (blob.type !== fmt.mime) {
+      try {
+        const conv = await convertBlob(blob, fmt.mime, 0.92);
+        if (conv && conv.type === fmt.mime) { outBlob = conv; ext = fmt.ext; }
+      } catch {}
+    }
+    const sizeTag = prefs.size === '0' ? 'original' : prefs.size;
+    downloadBlob(outBlob, `${baseName}_${sizeTag}.${ext}`);
   } else {
     window.open(url, '_blank', 'noopener');
     alert('No se pudo descargar automáticamente. Se abrió la imagen: mantén pulsado para guardarla.');
@@ -347,5 +520,5 @@ async function descargarImagen(url, baseName, btn) {
   btn.disabled = false; btn.textContent = old;
 }
 
-btnDownloadAvatar.addEventListener('click', e => descargarImagen(currentAvatar, currentName + '_avatar', e.currentTarget));
-btnDownloadBanner.addEventListener('click', e => descargarImagen(currentBanner, currentName + '_banner', e.currentTarget));
+btnDownloadAvatar.addEventListener('click', e => descargarImagen(currentAvatar, currentName + '_avatar', e.currentTarget, 'avatar'));
+btnDownloadBanner.addEventListener('click', e => descargarImagen(currentBanner, currentName + '_banner', e.currentTarget, 'banner'));
