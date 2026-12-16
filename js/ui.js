@@ -116,7 +116,8 @@ function renderSingleResult(r) {
     `<a href="${escapeHTML(link)}" target="_blank" rel="noopener" style="color:inherit;">${escapeHTML(link)}</a> ` +
     `<button id="btnCopiar" style="padding:4px 10px;font-size:.8rem;width:auto;">Copiar</button> ` +
     `<button id="btnExportar" style="padding:4px 10px;font-size:.8rem;width:auto;">Exportar</button> ` +
-    `<button id="btnRss" style="padding:4px 10px;font-size:.8rem;width:auto;">RSS</button>`;
+    `<button id="btnRss" style="padding:4px 10px;font-size:.8rem;width:auto;">RSS</button> ` +
+    `<button id="btnCompartir" style="padding:4px 10px;font-size:.8rem;width:auto;">📤 Compartir</button>`;
   resultado.className = 'resultado exito';
   resultado.classList.remove('oculto');
 
@@ -124,6 +125,7 @@ function renderSingleResult(r) {
   attachExportarBtn(data);
   attachRssBtn(rss, data.name);
   attachWikiButton(data, r.raw);
+  attachCompartirBtn(link, data.name);
 
   const avatarCard = avatarImg.closest('.media-card');
   const bannerCard = bannerImg.closest('.media-card');
@@ -141,6 +143,7 @@ function renderSingleResult(r) {
   if (currentAvatar || currentBanner) mediaContainer.classList.remove('oculto');
 
   renderExtra(data, used);
+  renderWikiPanel(data, r.raw);
 }
 
 function renderMultiResult(results, failed) {
@@ -367,6 +370,10 @@ function openExportPanel(items) {
   mkBtn('.json', () => {
     downloadBlob(new Blob([exportAsJSON(items)], { type: 'application/json' }), baseName + '.json');
   });
+  mkBtn('.wiki', () => {
+    const wt = items.length === 1 ? wikiBuildChannelBlock(items[0]) : wikiBuildTable(items);
+    downloadBlob(new Blob([wt], { type: 'text/plain;charset=utf-8' }), baseName + '.wiki.txt');
+  });
   mkBtn('✕', closeExportPanel);
 
   panel.appendChild(row);
@@ -409,6 +416,21 @@ function attachRssBtn(rss, name) {
   });
 }
 
+function attachCompartirBtn(link, name) {
+  const btn = $('btnCompartir');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const payload = { title: name, text: 'Canal de YouTube (enlace permanente)', url: link };
+    if (navigator.canShare && navigator.canShare(payload)) {
+      try { await navigator.share(payload); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const ok = await copyText(link);
+    btn.textContent = ok ? '✓ Copiado' : '✗ Falló';
+    setTimeout(() => { btn.textContent = '📤 Compartir'; }, 1500);
+  });
+}
+
 /* ---------- Estados y errores ---------- */
 function renderError(errors) {
   mostrarEstado(
@@ -422,6 +444,7 @@ function renderError(errors) {
 
 function mostrarEstado(msg, tipo) {
   closeExportPanel();
+  closeWikiPanel();
   if (!msg) { resultado.innerHTML = ''; resultado.classList.add('oculto'); return; }
   resultado.innerHTML = msg;
   resultado.className = 'resultado' + (tipo ? ' ' + tipo : '');
@@ -523,3 +546,30 @@ async function descargarImagen(url, baseName, btn, kind) {
 
 btnDownloadAvatar.addEventListener('click', e => descargarImagen(currentAvatar, currentName + '_avatar', e.currentTarget, 'avatar'));
 btnDownloadBanner.addEventListener('click', e => descargarImagen(currentBanner, currentName + '_banner', e.currentTarget, 'banner'));
+
+/* ---------- Footer con versión visible ---------- */
+function renderFooter() {
+  const container = document.querySelector('.container');
+  if (!container) return;
+  let f = $('appFooter');
+  if (!f) {
+    f = document.createElement('footer');
+    f.id = 'appFooter';
+    f.style.cssText = 'margin-top:16px;padding-top:12px;border-top:1px solid #333;font-size:.7rem;color:var(--text-secondary);text-align:center;';
+    container.appendChild(f);
+  }
+  f.innerHTML = '';
+  const line = document.createElement('div');
+  line.textContent = 'YT Channel Resolver · versión ' + (window.APP_VER || 'dev');
+  f.appendChild(line);
+  const links = document.createElement('div');
+  links.style.cssText = 'margin-top:4px;display:flex;gap:12px;justify-content:center;';
+  const mk = (href, txt) => {
+    const a = document.createElement('a');
+    a.href = href; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = txt; a.style.color = 'var(--accent)';
+    return a;
+  };
+  links.append(mk('https://amongtubers.miraheze.org', 'Wiki'), mk('https://github.com/leonelb2840-design', 'GitHub'));
+  f.appendChild(links);
+}
