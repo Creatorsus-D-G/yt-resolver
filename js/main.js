@@ -46,6 +46,7 @@ async function resolverCanal() {
 
     totalSearches += results.length;
     renderResults(results, failed);
+    try { history.replaceState(null, '', '?q=' + encodeURIComponent(rawParts.join(','))); } catch {}
     results.slice(0, 3).forEach(r => addToHistory(r.data));
     renderHistory();
   } finally {
