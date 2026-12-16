@@ -415,6 +415,10 @@ function wikiRenderLinks(container) {
   container.innerHTML = '';
   if (!wikiState.links.length) {
     container.appendChild(wikiSpan('El artículo no contiene enlaces de YouTube.', 'var(--text-secondary)'));
+ const hint = document.createElement('div');
+    hint.style.cssText = 'font-size:.7rem;color:var(--text-secondary);margin-top:4px;';
+    hint.textContent = 'Parece un borrador (stub). Usa "Copiar wikitext" o "Editar en la wiki" para añadir el enlace permanente del canal.';
+    container.appendChild(hint);
     return;
   }
   const map = {
