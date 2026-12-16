@@ -13,6 +13,7 @@ const CFG = {
   WAVE_SIZE: 3,
   PARALLEL_MULTI: 4,
   RESULT_CACHE_MAX: 60
+  WIKI_TIMEOUT: 8000,
 };
 
 const FALLBACK = {
