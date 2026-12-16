@@ -1,10 +1,5 @@
 'use strict';
 
-/* ============================================================
-   wiki.js — Integración con Among Us Creators Wiki + fuentes cruzadas
-   Lectura pública vía API (origin=*). Sin login ni escritura.
-   ============================================================ */
-
 const WIKI = {
   name: 'Among Us Creators Wiki',
   base: 'https://amongtubers.miraheze.org',
