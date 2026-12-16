@@ -33,7 +33,7 @@
   for (const f of FILES) {
     const s = document.createElement('script');
     s.src = base + f + '?v=' + VER;
-    s.async = false; // paralelo en descarga, ordenado en ejecución
+    s.async = false; 
     s.onerror = () => showError(f);
     document.head.appendChild(s);
   }
