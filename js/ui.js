@@ -209,6 +209,14 @@ function renderExtra(data, used) {
     vidCountCtrl = new AbortController();
     fetchVideoCount(data.id, vidCountCtrl.signal).then(res => {
       if (extraShownId !== data.id) return;
+      if (res.views != null && (data.totalViews == null || data.totalViews <= 0)) {
+        data.totalViews = res.views;
+        const vs = $('viewsSpan'); if (vs) vs.textContent = fmtViews(res.views);
+      }
+      if (res.subs != null && (data.subs == null || data.subs <= 0)) {
+        data.subs = res.subs;
+        const ss = $('subsSpan'); if (ss) ss.textContent = fmtSubs(res.subs);
+      }
       const el = $('vidCount');
       if (res.value != null) {
         data.videos = res.value;
