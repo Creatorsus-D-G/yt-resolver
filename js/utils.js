@@ -119,12 +119,23 @@ function originalImageUrl(u) {
 function splitInputs(raw) {
   return (raw || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
 }
-
 function parseInput(raw) {
   let s = (raw || '').trim();
   if (!s) return null;
+  try { s = decodeURIComponent(s); } catch {}
   s = s.replace(/^https?:\/\//i, '').replace(/^(?:www\.|m\.)/i, '');
   s = s.replace(/^youtu\.be\/([A-Za-z0-9_-]{11})/, 'youtube.com/watch?v=$1');
+
+  if (RE_UC.test(s)) return { kind: 'id', value: s };
+  let m;
+  if ((m = s.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})/i))) return { kind: 'id', value: m[1] };
+  if ((m = s.match(/youtube\.com\/@([\p{L}\p{N}._·-]+)/iu))) return { kind: 'handle', value: m[1] };
+  if ((m = s.match(/youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/i))) return { kind: 'video', value: m[1] };
+  if ((m = s.match(/youtube\.com\/user\/([\p{L}\p{N}._·-]+)/iu))) return { kind: 'user', value: m[1] };
+  if ((m = s.match(/youtube\.com\/c\/([\p{L}\p{N}._·-]+)/iu))) return { kind: 'c', value: m[1] };
+  if (/^@?[\p{L}\p{N}._·-]+$/u.test(s)) return { kind: 'handle', value: s.replace(/^@/, '') };
+  return null;
+}
 
   if (RE_UC.test(s)) return { kind: 'id', value: s };
   let m;
