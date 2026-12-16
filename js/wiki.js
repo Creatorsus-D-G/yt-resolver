@@ -9,7 +9,7 @@ const WIKI = {
   name: 'Among Us Creators Wiki',
   base: 'https://amongtubers.miraheze.org',
   api: 'https://amongtubers.miraheze.org/w/api.php',
-  icon: 'wiki_icon.png',
+  icon: 'https://amongtubers.miraheze.org/wiki/Archivo:Among_Wiki_Logo_(Navidad).png',
   category: 'Categoría:YouTubers',
   normalizeTitle(s) { return (s || '').trim().replace(/\s+/g, '_'); },
   pageUrl(title) { return this.base + '/wiki/' + encodeURIComponent(title); },
