@@ -1,8 +1,10 @@
 {
+  "id": "/yt-resolver",
   "name": "YT Channel Resolver",
   "short_name": "YT Resolver",
   "description": "Convierte @handles y links de YouTube a enlaces permanentes por ID. Descarga avatares y banners. Integración con Among Us Creators Wiki.",
   "lang": "es",
+  "dir": "ltr"
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
