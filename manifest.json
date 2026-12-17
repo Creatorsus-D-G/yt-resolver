@@ -1,0 +1,27 @@
+{
+  "name": "YT Channel Resolver",
+  "short_name": "YT Resolver",
+  "description": "Convierte @handles y links de YouTube a enlaces permanentes por ID. Descarga avatares y banners. Integración con Among Us Creators Wiki.",
+  "lang": "es",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#bb86fc",
+  "background_color": "#121212",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
